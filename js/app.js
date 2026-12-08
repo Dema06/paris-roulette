@@ -18,7 +18,11 @@
   let busy = false;
 
   function fresh() {
-    return { version: 1, day: 1, players: DEFAULT_PLAYERS.map(p => Object.assign({}, p)), assignments: [] };
+    return { version: 1, day: 1, spinsPerDay: 1, players: DEFAULT_PLAYERS.map(p => Object.assign({}, p)), assignments: [] };
+  }
+  function norm(s) {
+    s.spinsPerDay = Math.min(5, Math.max(1, (s.spinsPerDay | 0) || 1));
+    return s;
   }
   function valid(s) {
     return s && Array.isArray(s.players) && s.players.length > 1 && Array.isArray(s.assignments) && typeof s.day === 'number';
@@ -26,7 +30,7 @@
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) { const s = JSON.parse(raw); if (valid(s)) return s; }
+      if (raw) { const s = JSON.parse(raw); if (valid(s)) return norm(s); }
     } catch (e) { /* ignora */ }
     return fresh();
   }
@@ -37,7 +41,8 @@
 
   const player = id => state.players.find(p => p.id === id) || { id, name: '?', emoji: '❓' };
   const mission = id => MISSIONS.find(m => m.id === id);
-  const hasSpun = id => state.assignments.some(a => a.playerId === id && a.day === state.day);
+  const spinsToday = id => state.assignments.filter(a => a.playerId === id && a.day === state.day).length;
+  const hasSpun = id => spinsToday(id) >= state.spinsPerDay; // ha finito i giri di oggi
 
   /* ---------------- estrazioni ---------------- */
   function pickMission() {
@@ -66,7 +71,7 @@
     if (busy) return;
     const p = state.players.find(x => x.id === selected);
     if (!p) return toast('Scegli prima chi gira 👆');
-    if (hasSpun(p.id)) return toast(p.name + ' ha già girato oggi');
+    if (hasSpun(p.id)) return toast(p.name + ' ha finito i giri di oggi');
 
     busy = true;
     updateSpinBtn();
@@ -171,7 +176,8 @@
       const b = document.createElement('button');
       b.className = 'chip' + (selected === p.id ? ' sel' : '') + (hasSpun(p.id) ? ' done' : '');
       b.innerHTML = '<span class="e">' + esc(p.emoji) + '</span><span class="n">' + esc(p.name) + '</span>' +
-        (hasSpun(p.id) ? '<span class="ok">✓</span>' : '');
+        (hasSpun(p.id) ? '<span class="ok">✓</span>'
+          : (state.spinsPerDay > 1 && spinsToday(p.id) ? '<span class="ok">' + spinsToday(p.id) + '/' + state.spinsPerDay + '</span>' : ''));
       b.onclick = () => { selected = p.id; renderPlayers(); updateSpinBtn(); };
       box.appendChild(b);
     });
@@ -181,7 +187,8 @@
     const b = $('#spinBtn');
     const p = state.players.find(x => x.id === selected);
     b.disabled = busy || !p || hasSpun(p.id);
-    b.textContent = busy ? '…' : (!p ? 'GIRA!' : hasSpun(p.id) ? 'GIÀ GIRATO' : 'GIRA, ' + p.name.toUpperCase() + '!');
+    b.textContent = busy ? '…' : (!p ? 'GIRA!' : hasSpun(p.id) ? 'GIRI FINITI' : 'GIRA, ' + p.name.toUpperCase() + '!' +
+      (state.spinsPerDay > 1 ? ' (' + (spinsToday(p.id) + 1) + '/' + state.spinsPerDay + ')' : ''));
   }
 
   function renderStorico() {
@@ -240,6 +247,10 @@
 
   function renderAltro() {
     $('#dayBig').textContent = state.day;
+    $('#spinsBig').textContent = state.spinsPerDay;
+    $('#rule1').innerHTML = state.spinsPerDay === 1
+      ? 'Ognuno gira la ruota <b>una volta al giorno</b>.'
+      : 'Ognuno gira la ruota <b>' + state.spinsPerDay + ' volte al giorno</b>.';
     const box = $('#playerEdit');
     box.innerHTML = '';
     state.players.forEach((p, i) => {
@@ -266,6 +277,9 @@
   $('#dayMinus').onclick = () => { if (state.day > 1) { state.day--; save(); renderAll(); } };
   $('#dayPlus').onclick = () => { if (state.day < 9) { state.day++; save(); renderAll(); } };
 
+  $('#spinsMinus').onclick = () => { if (state.spinsPerDay > 1) { state.spinsPerDay--; save(); renderAll(); } };
+  $('#spinsPlus').onclick = () => { if (state.spinsPerDay < 5) { state.spinsPerDay++; save(); renderAll(); } };
+
   /* ---------------- esporta / importa ---------------- */
   const enc = s => { const b = new TextEncoder().encode(s); let bin = ''; b.forEach(c => { bin += String.fromCharCode(c); }); return btoa(bin); };
   const dec = s => { const bin = atob(s); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); };
@@ -275,7 +289,7 @@
     let obj = null;
     try { obj = JSON.parse(t); } catch (e) { try { obj = JSON.parse(dec(t)); } catch (e2) { obj = null; } }
     if (!valid(obj)) return false;
-    state = obj; save(); renderAll();
+    state = norm(obj); save(); renderAll();
     return true;
   }
 

@@ -61,7 +61,7 @@ main { max-width: 520px; margin: 0 auto; padding: 6px 16px 110px; }
 .chip.sel { border-color: var(--gold); background: var(--navy-3); box-shadow: 0 0 0 2px rgba(246,185,59,.35); }
 .chip.done { opacity: .5; }
 .chip .ok {
-  position: absolute; top: -6px; right: -4px; width: 20px; height: 20px; border-radius: 50%;
+  position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
   background: var(--gold); color: var(--ink); font-size: .75rem; font-weight: 800;
   display: grid; place-items: center;
 }
